@@ -1,0 +1,4 @@
+../data/test/crop/ILSVRC2012_val_00003441.raw
+../data/test/crop/ILSVRC2012_val_00008465.raw
+../data/test/crop/ILSVRC2012_val_00010218.raw
+../data/test/crop/ILSVRC2012_val_00044076.raw

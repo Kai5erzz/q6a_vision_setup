@@ -1,0 +1,43 @@
+# Camera profiles for Q6A Vision Setup
+# Each profile defines camera capture + preview parameters for a specific use case.
+#
+# Environment variable overrides (applied at runtime):
+#   Q6A_CAMERA_DEVICE  -- override device for all profiles
+#   Q6A_CAMERA_WIDTH   -- override width
+#   Q6A_CAMERA_HEIGHT  -- override height
+#   Q6A_CAMERA_FOURCC  -- override fourcc
+#   Q6A_CAMERA_FPS     -- override requested_fps
+#
+# Usage:
+#   python3 vision_app/camera_profiles.py yolo_clear
+#   Q6A_CAMERA_DEVICE=/dev/video2 bash scripts/start_yolo_clear_npu.sh
+
+profiles:
+
+  yolo_clear:
+    description: "Clarity-first YOLO mode, prioritizes image quality for NPU detection"
+    device: "/dev/video0"
+    width: 1280
+    height: 720
+    fourcc: "MJPG"
+    requested_fps: 60
+    expected_fps: 35
+    preview_width: 640
+    preview_height: 360
+    preview_fps: 15
+    jpeg_quality: 75
+    use_case: "NPU YOLO / person detection / general object detection"
+
+  e2025_fast:
+    description: "2025 E-problem high-speed traditional vision mode, prioritizes low latency"
+    device: "/dev/video0"
+    width: 640
+    height: 480
+    fourcc: "MJPG"
+    requested_fps: 200
+    expected_fps: 100
+    preview_width: 640
+    preview_height: 480
+    preview_fps: 15
+    jpeg_quality: 65
+    use_case: "E-problem target frame, red center, laser dot traditional vision"

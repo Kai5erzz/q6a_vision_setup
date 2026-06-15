@@ -1,0 +1,67 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+
+# Virtual environments
+venv/
+npu/venv_qai238/
+.venv/
+
+# pytest
+.pytest_cache/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs and test output
+logs/
+*.log
+
+# Dataset (large files)
+dataset/
+
+# Calibration images
+calib_images/
+
+# Model files
+models/*.pt
+models/*.onnx
+models/*.bin
+*.pt
+
+# NPU build artifacts
+npu/downloads/
+npu/qairt/
+npu/logs/
+npu/models/*.bin
+npu/models/*.onnx
+
+# Archives
+*.tar
+*.tar.gz
+*.zip
+e2025_code_revise.tar
+e2025_code.tar.gz
+e2025_code.zip
+
+# Snapshots and generated images
+test_images/*_synth.*
+test_images/yellow_block_test.jpg
+logs/*/
+
+# CSV logs
+*.csv

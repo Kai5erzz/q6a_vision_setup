@@ -1,0 +1,19 @@
+{
+  "target_center": [
+    512,
+    700
+  ],
+  "laser_center": [
+    540,
+    730
+  ],
+  "expected_err_x": 28,
+  "expected_err_y": 30,
+  "image_width": 1024,
+  "image_height": 1400,
+  "with_laser": true,
+  "rings": 5,
+  "ring_step": 55,
+  "border_margin": 80,
+  "border_thickness": 45
+}
