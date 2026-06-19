@@ -1,0 +1,22 @@
+# NPU YOLO 检测应用配置
+
+detector:
+  name: npu_yolo
+  person_only: false
+  target_select: largest
+
+camera:
+  device: null
+  width: 1280
+  height: 720
+  fps: 60
+  fourcc: MJPG
+
+serial:
+  enabled: false
+  port: /dev/ttyMSM0
+  baud: 115200
+
+web:
+  enabled: true
+  port: 8094

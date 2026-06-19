@@ -1,0 +1,26 @@
+# 黄色色块检测应用配置
+
+detector:
+  name: yellow_block
+  h_min: 22
+  h_max: 40
+  s_min: 80
+  v_min: 100
+  min_area: 100
+  target_select: largest
+
+camera:
+  device: null        # null = 自动检测
+  width: 640
+  height: 480
+  fps: 400
+  fourcc: MJPG
+
+serial:
+  enabled: false
+  port: /dev/ttyMSM0
+  baud: 921600
+
+web:
+  enabled: true
+  port: 8094

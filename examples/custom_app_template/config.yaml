@@ -1,0 +1,21 @@
+# 自定义应用配置
+
+detector:
+  name: my_detector
+  threshold: 128
+
+camera:
+  device: null
+  width: 640
+  height: 480
+  fps: 30
+  fourcc: MJPG
+
+serial:
+  enabled: false
+  port: /dev/ttyUSB0
+  baud: 115200
+
+web:
+  enabled: true
+  port: 8094

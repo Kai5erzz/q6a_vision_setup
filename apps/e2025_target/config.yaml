@@ -1,0 +1,17 @@
+# E2025 靶纸检测应用配置
+
+detector:
+  name: e2025
+  fast_mode: false
+  target_only: false
+
+camera:
+  device: null
+  width: 640
+  height: 480
+  fps: 200
+  fourcc: MJPG
+
+web:
+  enabled: true
+  port: 8094
