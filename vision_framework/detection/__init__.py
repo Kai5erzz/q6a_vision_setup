@@ -1,4 +1,16 @@
-"""检测器接口与内置检测器。"""
+from .base import DetectionResult, DetectorBase
+from .e2025 import E2025TargetDetector
+from .yellow_block import YellowBlockDetector
 
-from vision_framework.detection.base import DetectorBase, DetectionResult
-from vision_framework.detection.factory import create_detector, register_detector
+try:
+    from .yolo_trt import TrtYoloDetector
+except Exception:
+    TrtYoloDetector = None
+
+__all__ = [
+    "DetectionResult",
+    "DetectorBase",
+    "E2025TargetDetector",
+    "TrtYoloDetector",
+    "YellowBlockDetector",
+]

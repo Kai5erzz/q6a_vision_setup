@@ -20,6 +20,9 @@ from datetime import datetime
 import cv2
 import numpy as np
 
+sys.path.insert(0, os.path.expanduser("~/q6a_vision_setup"))
+from vision_framework.camera.camera_utils import open_capture, resolve_v4l2_mode  # noqa: E402
+
 
 def fourcc_str(code):
     """Convert FOURCC int to 4-char string."""
@@ -34,6 +37,7 @@ def main():
     parser.add_argument("--fps", type=int, default=400)
     parser.add_argument("--fourcc", default="MJPG", help="MJPG or YUYV")
     parser.add_argument("--duration", type=int, default=10, help="seconds")
+    parser.add_argument("--backend", default="auto", choices=["auto", "gstreamer", "v4l2"])
     parser.add_argument("--read-mode", default="decode", choices=["raw", "decode"],
                         help="raw=grab only, decode=grab+retrieve")
     parser.add_argument("--save-sample", default=None, help="Save a sample frame to this path")
@@ -48,32 +52,41 @@ def main():
     print(f"Mode:       {args.width}x{args.height} @ {args.fourcc} {args.fps}fps")
     print(f"Duration:   {args.duration}s")
     print(f"Read mode:  {args.read_mode}")
+    print(f"Backend:    {args.backend}")
     print(f"Buffer:     {args.buffer_size}")
     print()
 
     # Open camera
-    cap = cv2.VideoCapture(args.device, cv2.CAP_V4L2)
-    if not cap.isOpened():
-        print(f"[ERROR] Cannot open {args.device}")
+    cap, backend_used, _pipeline = open_capture(
+        args.device,
+        fourcc=args.fourcc,
+        width=args.width,
+        height=args.height,
+        fps=args.fps,
+        backend=args.backend,
+    )
+    if cap is None:
+        print(f"[ERROR] Cannot open {args.device} with backend={args.backend}")
         sys.exit(1)
 
-    # Set format
-    fourcc_code = cv2.VideoWriter_fourcc(*args.fourcc)
-    cap.set(cv2.CAP_PROP_FOURCC, fourcc_code)
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, args.width)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
-    cap.set(cv2.CAP_PROP_FPS, args.fps)
     try:
         cap.set(cv2.CAP_PROP_BUFFERSIZE, args.buffer_size)
     except Exception:
         pass
 
     # Read actual settings
-    actual_fourcc = fourcc_str(int(cap.get(cv2.CAP_PROP_FOURCC)))
-    actual_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-    actual_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    actual_fps = cap.get(cv2.CAP_PROP_FPS)
-    print(f"Actual:     {actual_w}x{actual_h} @ {actual_fourcc} {actual_fps:.1f}fps")
+    if backend_used == "gstreamer":
+        mode = resolve_v4l2_mode(args.device, args.fourcc, args.width, args.height, args.fps)
+        actual_fourcc = mode["fourcc"]
+        actual_w = int(mode["width"])
+        actual_h = int(mode["height"])
+        actual_fps = float(mode["fps"])
+    else:
+        actual_fourcc = fourcc_str(int(cap.get(cv2.CAP_PROP_FOURCC)))
+        actual_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        actual_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        actual_fps = cap.get(cv2.CAP_PROP_FPS)
+    print(f"Actual:     {actual_w}x{actual_h} @ {actual_fourcc} {actual_fps:.1f}fps backend={backend_used}")
 
     # Warm up
     print("Warming up (1s)...")
@@ -170,14 +183,14 @@ def main():
                 "requested_fps", "actual_v4l2_fps", "read_fps",
                 "total_frames", "duration_s",
                 "avg_read_ms", "min_read_ms", "max_read_ms", "p95_read_ms",
-                "frame_shape", "read_mode",
+                "frame_shape", "read_mode", "backend",
             ])
         writer.writerow([
             datetime.now().isoformat(), args.device, actual_w, actual_h,
             actual_fourcc, args.fps, actual_fps, f"{read_fps:.1f}",
             frame_count, f"{elapsed:.2f}",
             f"{avg_ms:.2f}", f"{min_ms:.2f}", f"{max_ms:.2f}", f"{p95_ms:.2f}",
-            shape, args.read_mode,
+            shape, args.read_mode, backend_used,
         ])
 
     print(f"\n[OK] CSV appended: {csv_path}")

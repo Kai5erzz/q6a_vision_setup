@@ -1,16 +1,17 @@
-# 黄色色块检测应用配置
-
 detector:
-  name: yellow_block
   h_min: 22
   h_max: 40
   s_min: 80
   v_min: 100
   min_area: 100
+  max_area: 999999
+  morph_kernel: 5
   target_select: largest
 
 camera:
-  device: null        # null = 自动检测
+  device: null
+  backend: gstreamer
+  gst_decoder: nvv4l2decoder
   width: 640
   height: 480
   fps: 400
@@ -18,9 +19,11 @@ camera:
 
 serial:
   enabled: false
-  port: /dev/ttyMSM0
-  baud: 921600
+  port: /dev/ttyUSB0
+  baud: 115200
 
 web:
   enabled: true
+  host: 0.0.0.0
   port: 8094
+  quality: 80

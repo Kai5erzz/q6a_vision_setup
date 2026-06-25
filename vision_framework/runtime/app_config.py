@@ -1,42 +1,23 @@
-"""
-应用配置管理。
-
-支持 YAML 配置文件和命令行参数。
-"""
-
 import os
-import yaml
+from copy import deepcopy
 
 
-def load_config(config_path):
-    """加载 YAML 配置文件。
-
-    Args:
-        config_path: 配置文件路径
-
-    Returns:
-        配置字典。
-    """
-    if not os.path.isfile(config_path):
-        print(f"[WARNING] 配置文件未找到: {config_path}，使用默认配置")
+def load_config(path: str) -> dict:
+    if not path or not os.path.isfile(path):
         return {}
-
-    with open(config_path) as f:
+    try:
+        import yaml
+    except ImportError as exc:
+        raise RuntimeError("PyYAML is required to load YAML config files") from exc
+    with open(path, "r", encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
 
 
-def merge_config(defaults, overrides):
-    """合并配置（overrides 覆盖 defaults）。
-
-    Args:
-        defaults:   默认配置字典
-        overrides:  覆盖配置字典
-
-    Returns:
-        合并后的配置字典。
-    """
-    result = dict(defaults)
-    for k, v in overrides.items():
-        if v is not None:
-            result[k] = v
-    return result
+def deep_merge(base: dict, override: dict) -> dict:
+    out = deepcopy(base)
+    for key, value in (override or {}).items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = deep_merge(out[key], value)
+        elif value is not None:
+            out[key] = value
+    return out

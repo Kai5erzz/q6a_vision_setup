@@ -1,17 +1,23 @@
-# E2025 靶纸检测应用配置
-
 detector:
-  name: e2025
+  target_only: true
   fast_mode: false
-  target_only: false
 
 camera:
   device: null
+  backend: gstreamer
+  gst_decoder: nvv4l2decoder
   width: 640
   height: 480
-  fps: 200
+  fps: 400
   fourcc: MJPG
+
+serial:
+  enabled: false
+  port: /dev/ttyUSB0
+  baud: 115200
 
 web:
   enabled: true
-  port: 8094
+  host: 0.0.0.0
+  port: 8095
+  quality: 80

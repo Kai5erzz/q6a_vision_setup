@@ -1,73 +1,116 @@
 #!/usr/bin/env python3
-"""
-NPU YOLO 检测应用入口。
-
-基于 vision_framework 的 NPU 加速 YOLO 检测。
-
-用法：
-    python apps/yolo_npu/app.py
-    python apps/yolo_npu/app.py --device /dev/video2 --person-only
-"""
-
 import argparse
-import sys
 import os
+import sys
 
-sys.path.insert(0, os.path.expanduser("~/q6a_vision_setup"))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+sys.path.insert(0, ROOT)
+
+from vision_framework.detection.base import DetectionResult
+from vision_framework.utils.draw import draw_detection
+from vision_framework.yolo import (
+    HighSpeedYoloRuntime,
+    add_highspeed_yolo_args,
+    config_from_args,
+)
+
+
+class Q6aNpuDetectorAdapter:
+    """Adapt the Q6A dict-style NPU detector to the shared DetectionResult API."""
+
+    def __init__(self, **kwargs):
+        from vision_app.npu_yolo_detector import YoloNpuDetector
+
+        self.inner = YoloNpuDetector(**kwargs)
+        self.name = getattr(self.inner, "name", "yolo_npu")
+        self.error = getattr(self.inner, "error", "") or ""
+
+    def detect(self, frame, timestamp=None):
+        raw = self.inner.detect(frame)
+        h, w = frame.shape[:2]
+        bbox = raw.get("bbox") or None
+        if bbox and len(bbox) == 4:
+            bbox = tuple(int(v) for v in bbox)
+            if bbox == (0, 0, 0, 0):
+                bbox = None
+
+        detections = []
+        for det in raw.get("detections", []) or []:
+            item = dict(det)
+            if "bbox" in item and item["bbox"] is not None:
+                item["bbox"] = [int(v) for v in item["bbox"]]
+            detections.append(item)
+
+        ok = raw.get("status") == "OK" and bool(detections)
+        return DetectionResult(
+            ok=ok,
+            target_x=float(raw.get("cx", w / 2.0)),
+            target_y=float(raw.get("cy", h / 2.0)),
+            confidence=float(raw.get("confidence", 0.0)),
+            bbox=bbox,
+            infer_ms=float(raw.get("infer_ms", 0.0)),
+            extra={
+                "err_x": float(raw.get("err_x", 0.0)),
+                "err_y": float(raw.get("err_y", 0.0)),
+                "status": raw.get("status", "LOST"),
+                "class_id": int(raw.get("class_id", -1)),
+                "class_name": raw.get("class_name", ""),
+                "all_detections": detections,
+                "npu": bool(raw.get("npu", True)),
+            },
+        )
+
+    def close(self):
+        close = getattr(self.inner, "close", None)
+        if callable(close):
+            close()
 
 
 def main():
-    parser = argparse.ArgumentParser(description="NPU YOLO 检测应用")
-    parser.add_argument("--device", default=None, help="摄像头设备路径")
-    parser.add_argument("--width", type=int, default=1280)
-    parser.add_argument("--height", type=int, default=720)
-    parser.add_argument("--fps", type=int, default=60)
+    parser = argparse.ArgumentParser(description="Q6A QNN/NPU YOLO high-speed app")
+    add_highspeed_yolo_args(parser, default_width=1280, default_height=720,
+                            default_fps=180, default_port=8096)
     parser.add_argument("--person-only", action="store_true")
-    parser.add_argument("--web-port", type=int, default=8094)
-    parser.add_argument("--port", default=None, help="串口设备路径")
-    parser.add_argument("--baud", type=int, default=115200)
+    parser.add_argument("--model-path", default=None)
+    parser.add_argument("--imgsz", type=int, default=640)
+    parser.add_argument("--conf", type=float, default=0.45)
+    parser.add_argument("--iou", type=float, default=0.70)
+    parser.add_argument("--target-select", choices=["largest", "center"],
+                        default="largest")
     args = parser.parse_args()
 
-    # 使用现有的 NPU YOLO 检测器
-    from vision_app.npu_yolo_detector import YoloNpuDetector
-
-    detector = YoloNpuDetector(person_only=args.person_only)
-
-    print(f"[APP] NPU YOLO 检测")
-    print(f"[APP] person_only={args.person_only}")
-
-    # 串口
     serial_link = None
-    if args.port:
-        from vision_framework.comm.serial_link import SerialLink
-        serial_link = SerialLink(args.port, args.baud)
+    if args.serial_port:
+        from vision_framework.comm import SerialLink
+        serial_link = SerialLink(args.serial_port, int(args.baud))
         serial_link.open()
-        print(f"[SERIAL] 已打开 {args.port} @ {args.baud}")
+        print(f"[SERIAL] opened {args.serial_port} @ {args.baud}", flush=True)
 
-    # 使用通用视觉循环
-    from vision_framework.runtime.vision_loop import VisionLoop
-    import struct
+    def detector_factory():
+        return Q6aNpuDetectorAdapter(
+            model_path=os.path.expanduser(args.model_path) if args.model_path else None,
+            imgsz=args.imgsz,
+            conf=args.conf,
+            iou=args.iou,
+            person_only=args.person_only,
+            target_select=args.target_select,
+        )
 
-    def on_result(frame, result, fps):
-        if serial_link and result.ok:
-            payload = struct.pack("<Bfff", 0x10,
-                                  result.target_x, result.target_y,
-                                  result.confidence)
-            serial_link.send_payload(payload)
-
-    loop = VisionLoop(
-        detector=detector,
-        on_result=on_result,
-        camera_device=args.device,
-        camera_width=args.width,
-        camera_height=args.height,
-        camera_fps=args.fps,
-        headless=True,
+    runtime = HighSpeedYoloRuntime(
+        detector_factory,
+        config_from_args(args, title="Q6A YOLO NPU"),
+        engine_name=os.path.basename(args.model_path or "yolov8_det.bin"),
+        draw_fn=draw_detection,
+        serial_link=serial_link,
+        serial_payload="target",
     )
-    loop.run()
 
-    if serial_link:
-        serial_link.close()
+    if getattr(args, "record", None):
+        from vision_framework.record.recorder import FrameRecorder
+        runtime.recorder = FrameRecorder(args.record)
+        print(f"[REC] will record to {args.record}", flush=True)
+    runtime.replay_dir = getattr(args, "replay", None)
+    runtime.run()
 
 
 if __name__ == "__main__":

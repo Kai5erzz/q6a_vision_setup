@@ -1,0 +1,19 @@
+{
+  "width": 1280,
+  "height": 720,
+  "expected_bbox": [
+    500,
+    250,
+    700,
+    400
+  ],
+  "expected_center": [
+    600.0,
+    325.0
+  ],
+  "expected_area": 30000,
+  "bg": "dark",
+  "blur": false,
+  "noise": false,
+  "brightness": 1.0
+}

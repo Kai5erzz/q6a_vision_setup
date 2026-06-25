@@ -1,67 +1,76 @@
-# Python
+# === Python ===
 __pycache__/
 *.py[cod]
 *$py.class
 *.egg-info/
+*.egg
 dist/
 build/
-*.egg
+*.whl
 .eggs/
 
-# Virtual environments
+# === Virtual environments ===
 venv/
-npu/venv_qai238/
 .venv/
+env/
 
-# pytest
-.pytest_cache/
-
-# IDE
+# === IDE ===
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
 
-# OS
+# === TensorRT / CUDA ===
+# Engine files are device-specific, should be rebuilt per Jetson
+*.engine
+*.engine.bak*
+*.trt
+*.plan
+
+# ONNX models (large binaries, track separately if needed)
+*.onnx
+
+# === Logs & runtime output ===
+logs/*.jpg
+logs/*.png
+logs/*.csv
+logs/clarity_samples/
+
+# === Snapshot output ===
+snapshots/
+
+# === OS ===
 .DS_Store
 Thumbs.db
 
-# Logs and test output
-logs/
-*.log
+# === dotenv / secrets ===
+.env
+*.env.local
 
-# Dataset (large files)
+# === Logs & runs ===
+runs/
+logs/
+*.pyc
+
+# === NPU / SDK ===
+npu/
+
+# === Models & weights ===
+models/
+*.pt
+*.pth
+*.bin
+*.tflite
+*.dlc
+
+# === Dataset ===
 dataset/
 
-# Calibration images
-calib_images/
-
-# Model files
-models/*.pt
-models/*.onnx
-models/*.bin
-*.pt
-
-# NPU build artifacts
-npu/downloads/
-npu/qairt/
-npu/logs/
-npu/models/*.bin
-npu/models/*.onnx
-
-# Archives
+# === Archives ===
 *.tar
 *.tar.gz
 *.zip
-e2025_code_revise.tar
-e2025_code.tar.gz
-e2025_code.zip
+*.rar
+*.7z
 
-# Snapshots and generated images
-test_images/*_synth.*
-test_images/yellow_block_test.jpg
-logs/*/
-
-# CSV logs
-*.csv

@@ -1,36 +1,47 @@
-# E2025 靶纸检测应用
+# 电赛 E 题靶纸识别
 
-## 功能
+从 Radxa Q6A 的 `E2025Detector` 移植，保留原算法主体，并通过 Jetson 框架适配高速摄像头、Web 和串口。
 
-检测 E2025 电赛题目中的 A4 靶纸，识别黑色边框、同心圆环线、中心圆点和激光点。
+默认检测内容：
 
-## 运行
+- 黑色外框 / 白色靶纸
+- 同心环
+- 靶心
+- 稳定跟踪与保持
+
+运行：
 
 ```bash
-cd ~/q6a_vision_setup
-source venv/bin/activate
-
-# 默认运行
-python apps/e2025_target/app.py
-
-# 快速模式
-python apps/e2025_target/app.py --fast-mode
-
-# 仅检测靶纸（不检测激光）
-python apps/e2025_target/app.py --target-only
+cd ~/jetson_vision_setup
+python3 apps/e2025_target/app.py --device /dev/video0
 ```
 
-## 依赖
+Web:
 
-- OpenCV
-- 摄像头（推荐 640x480 MJPG 200fps 模式）
+```text
+http://<jetson-ip>:8095
+```
 
-## 检测器说明
+快速模式：
 
-E2025Detector 是一个复杂的靶纸检测器，包含：
-- 多候选边框检测与评分
-- 透视校正后的同心圆环追踪
-- 目标稳定器（自适应 EMA 平滑）
-- ACQUIRE/TRACK 状态机
+```bash
+python3 apps/e2025_target/app.py --device /dev/video0 --fast-mode
+```
 
-详细实现见 `vision_app/e2025_detector.py`。
+同时检测激光点：
+
+```bash
+python3 apps/e2025_target/app.py --device /dev/video0 --with-laser
+```
+
+串口输出：
+
+```bash
+python3 apps/e2025_target/app.py --serial-port /dev/ttyUSB0 --baud 115200
+```
+
+payload:
+
+```text
+<Bfff = msg_id(0x10), target_x, target_y, confidence
+```

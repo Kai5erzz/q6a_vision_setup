@@ -18,11 +18,6 @@ from typing import List, Tuple, Optional
 
 import cv2
 import numpy as np
-import torch
-import torchvision.transforms as transforms
-from PIL import Image
-from PIL.Image import fromarray as ImageFromArray
-from torchvision.ops import nms
 
 from qai_appbuilder import (
     QNNContext, Runtime, LogLevel, ProfilingLevel, PerfProfile, QNNConfig
@@ -71,42 +66,41 @@ class _YoloV8(QNNContext):
 
 def _preprocess(frame_bgr: np.ndarray, imgsz: int = 640) -> np.ndarray:
     """Convert OpenCV BGR frame to model input (NHWC float32 [0,1])."""
-    # BGR -> RGB -> PIL
-    frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
-    pil_img = Image.fromarray(frame_rgb).resize((imgsz, imgsz))
-    # PIL -> torch tensor -> float [0,1]
-    transform = transforms.Compose([transforms.PILToTensor()])
-    tensor = transform(pil_img).float().unsqueeze(0) / 255.0  # [1,C,H,W]
-    # -> NHWC
-    tensor = tensor.permute(0, 2, 3, 1)  # [1,H,W,C]
-    return tensor.numpy()
+    resized = cv2.resize(frame_bgr, (imgsz, imgsz), interpolation=cv2.INTER_LINEAR)
+    rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
+    return (rgb.astype(np.float32) / 255.0)[None, ...]
 
 
-def _batched_nms(iou_threshold, score_threshold, boxes, scores, *gather_args):
-    """NMS over batches (from official demo)."""
-    scores_out = []
-    boxes_out = []
-    args_out = [[] for _ in gather_args] if gather_args else []
+def _nms_numpy(boxes, scores, iou_threshold=0.7):
+    """Class-agnostic NumPy NMS for xyxy boxes."""
+    if boxes.size == 0:
+        return np.empty((0,), dtype=np.int64)
 
-    for batch_idx in range(boxes.shape[0]):
-        batch_scores = scores[batch_idx]
-        scores_idx = torch.nonzero(batch_scores >= score_threshold).squeeze(-1)
-        batch_scores = batch_scores[scores_idx]
-        batch_boxes = boxes[batch_idx, scores_idx]
-        batch_args = [arg[batch_idx, scores_idx] for arg in gather_args] if gather_args else []
+    x1 = boxes[:, 0].astype(np.float32)
+    y1 = boxes[:, 1].astype(np.float32)
+    x2 = boxes[:, 2].astype(np.float32)
+    y2 = boxes[:, 3].astype(np.float32)
+    areas = np.maximum(0.0, x2 - x1) * np.maximum(0.0, y2 - y1)
+    order = scores.argsort()[::-1]
+    keep = []
 
-        if len(batch_scores) > 0:
-            nms_indices = nms(batch_boxes[..., :4], batch_scores, iou_threshold)
-            batch_boxes = batch_boxes[nms_indices]
-            batch_scores = batch_scores[nms_indices]
-            batch_args = [arg[nms_indices] for arg in batch_args]
+    while order.size > 0:
+        i = int(order[0])
+        keep.append(i)
+        if order.size == 1:
+            break
 
-        boxes_out.append(batch_boxes)
-        scores_out.append(batch_scores)
-        for i, arg in enumerate(batch_args):
-            args_out[i].append(arg)
+        rest = order[1:]
+        xx1 = np.maximum(x1[i], x1[rest])
+        yy1 = np.maximum(y1[i], y1[rest])
+        xx2 = np.minimum(x2[i], x2[rest])
+        yy2 = np.minimum(y2[i], y2[rest])
+        inter = np.maximum(0.0, xx2 - xx1) * np.maximum(0.0, yy2 - yy1)
+        union = areas[i] + areas[rest] - inter + 1e-6
+        iou = inter / union
+        order = rest[iou <= iou_threshold]
 
-    return boxes_out, scores_out, *args_out
+    return np.asarray(keep, dtype=np.int64)
 
 
 def _postprocess(model_output, orig_h, orig_w, score_thr=0.45, iou_thr=0.7):
@@ -115,25 +109,30 @@ def _postprocess(model_output, orig_h, orig_w, score_thr=0.45, iou_thr=0.7):
     Returns list of dicts: [{cx, cy, bbox, confidence, class_id, class_name}, ...]
     All coordinates in original image space.
     """
-    pred_boxes = torch.tensor(model_output[2].reshape(1, -1, 4))   # [1, N, 4] xyxy in 640 space
-    pred_scores = torch.tensor(model_output[0].reshape(1, -1))     # [1, N]
-    pred_class_idx = torch.tensor(model_output[1].reshape(1, -1))  # [1, N]
+    pred_boxes = np.asarray(model_output[2], dtype=np.float32).reshape(-1, 4)
+    pred_scores = np.asarray(model_output[0], dtype=np.float32).reshape(-1)
+    pred_class_idx = np.asarray(model_output[1]).reshape(-1).astype(np.int32)
 
-    pred_boxes, pred_scores, pred_class_idx = _batched_nms(
-        iou_thr, score_thr, pred_boxes, pred_scores, pred_class_idx
-    )
+    valid = pred_scores >= float(score_thr)
+    pred_boxes = pred_boxes[valid]
+    pred_scores = pred_scores[valid]
+    pred_class_idx = pred_class_idx[valid]
+    keep = _nms_numpy(pred_boxes, pred_scores, iou_thr)
+    pred_boxes = pred_boxes[keep]
+    pred_scores = pred_scores[keep]
+    pred_class_idx = pred_class_idx[keep]
 
     scale_x = orig_w / IMAGE_SIZE
     scale_y = orig_h / IMAGE_SIZE
 
     detections = []
-    for box, score, cls_idx in zip(pred_boxes[0], pred_scores[0], pred_class_idx[0]):
-        x1 = int(box[0].item() * scale_x)
-        y1 = int(box[1].item() * scale_y)
-        x2 = int(box[2].item() * scale_x)
-        y2 = int(box[3].item() * scale_y)
-        cid = int(cls_idx.item())
-        conf = score.item()
+    for box, score, cls_idx in zip(pred_boxes, pred_scores, pred_class_idx):
+        x1 = int(box[0] * scale_x)
+        y1 = int(box[1] * scale_y)
+        x2 = int(box[2] * scale_x)
+        y2 = int(box[3] * scale_y)
+        cid = int(cls_idx)
+        conf = float(score)
         detections.append({
             'cx': (x1 + x2) / 2.0,
             'cy': (y1 + y2) / 2.0,
@@ -173,6 +172,8 @@ class YoloNpuDetector:
         self.target_select = target_select
         self.npu = True
         self.error = None
+        self._model = None
+        self._perf_enabled = False
 
         # Locate model
         if model_path is None:
@@ -203,8 +204,14 @@ class YoloNpuDetector:
                     break
 
         try:
-            QNNConfig.Config(qnn_dir, Runtime.HTP, LogLevel.WARN, ProfilingLevel.BASIC)
+            profiling = getattr(ProfilingLevel, "OFF", ProfilingLevel.BASIC)
+            QNNConfig.Config(qnn_dir, Runtime.HTP, LogLevel.WARN, profiling)
             self._model = _YoloV8(model_name, model_path)
+            try:
+                PerfProfile.SetPerfProfileGlobal(PerfProfile.BURST)
+                self._perf_enabled = True
+            except Exception as e:
+                print(f"[WARN] PerfProfile BURST failed: {e}")
             print(f"[NPU YOLO] Model loaded: {model_path}")
             print(f"[NPU YOLO] QNN dir: {qnn_dir}")
         except Exception as e:
@@ -228,16 +235,13 @@ class YoloNpuDetector:
         input_data = _preprocess(frame_bgr, self.imgsz)
 
         # Inference
-        PerfProfile.SetPerfProfileGlobal(PerfProfile.BURST)
         t0 = time.monotonic()
         try:
-            model_output = self._model.Inference([input_data])
+            model_output = self._model.Inference(input_data)
         except Exception as e:
             print(f"[NPU YOLO] Inference error: {e}")
-            PerfProfile.RelPerfProfileGlobal()
             return self._empty_result(frame_bgr)
         infer_ms = (time.monotonic() - t0) * 1000.0
-        PerfProfile.RelPerfProfileGlobal()
 
         # Post-process
         detections = _postprocess(model_output, h, w, self.conf, self.iou)
@@ -295,6 +299,12 @@ class YoloNpuDetector:
         }
 
     def close(self):
+        if getattr(self, "_perf_enabled", False):
+            try:
+                PerfProfile.RelPerfProfileGlobal()
+            except Exception:
+                pass
+            self._perf_enabled = False
         if hasattr(self, '_model') and self._model is not None:
             del self._model
             self._model = None
